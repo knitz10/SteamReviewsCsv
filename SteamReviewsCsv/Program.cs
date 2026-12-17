@@ -10,7 +10,7 @@ namespace SteamReviewsCsv
         AppId* (the id of the app you want to get reviews for, you can get it from the url, right after /app/. The full URL is also supported)
         --use-recommended-output: Whether to use recommended (by me) output or no (turned off by default)
         --custom-output: Your own custom output (comma separated) (example: "Author,ReviewText,TimestampCreated")
-        --custom-filters: Your own custom filters for the query (comma separated) (not recommended) (use Steam docs for reference: https://partner.steamgames.com/doc/store/getreviews)
+        --custom-filters: Your own custom filters for the query (comma separated) (not recommended) (use Steam docs for reference: https://partner.steamgames.com/doc/webapi/IUserReviewsService#GetAppReviews)
         --additional-output: Whether to use additional output (by me) or no (turned off by default)
         Read README.md for more info
         *required */
@@ -27,7 +27,7 @@ namespace SteamReviewsCsv
 
             if (args.Length < 1) { throw new Exception($"You forgot to put in the AppID!"); }
 
-            if (args.Contains("--help")) { Console.WriteLine($"AppId* (the id of the app you want to get reviews for, you can get it from the url, right after /app/. The full URL is also supported)\n--use-recommended-output: Whether to use recommended (by me) output or no (turned off by default)\n--additional-output: Whether to use additional output (by me) or no (turned off by default)\n--custom-output: Your own custom output (comma separated) (example: \"Author,ReviewText,TimestampCreated\")\n--custom-filters: Your own custom filters for the query (comma separated) (not recommended)(use Steam docs for reference: {Misc.TerminalURL("Steam Docs", "https://partner.steamgames.com/doc/store/getreviews#:~:text=the%20parameters%20below.-,Parameters%3A,-GET%20store.steampowered")})\nRead README.md for more info\n*required"); Environment.Exit(0); }
+            if (args.Contains("--help")) { Console.WriteLine($"AppId* (the id of the app you want to get reviews for, you can get it from the url, right after /app/. The full URL is also supported)\n--use-recommended-output: Whether to use recommended (by me) output or no (turned off by default)\n--additional-output: Whether to use additional output (by me) or no (turned off by default)\n--custom-output: Your own custom output (comma separated) (example: \"Author,ReviewText,TimestampCreated\")\n--custom-filters: Your own custom filters for the query (comma separated) (not recommended)(use Steam docs for reference: {Misc.TerminalURL("Steam Docs", "https://partner.steamgames.com/doc/webapi/IUserReviewsService#GetAppReviews")})\nRead README.md for more info\n*required"); Environment.Exit(0); }
             if (args.Contains("--use-recommended-output"))
             {
                 useRecommendedOutput = true;
@@ -56,6 +56,7 @@ namespace SteamReviewsCsv
                 AvailableArgs = Misc.RemoveAvailableArg(AvailableArgs, args.ToList().IndexOf("-d"));
                 AvailableArgs = Misc.RemoveAvailableArg(AvailableArgs, args.ToList().IndexOf("--debug"));
             }
+            try {
             if (Regex.IsMatch(args[AvailableArgs[0]], @".*\/app\/\d+\/.*"))
             {
                 string[] split = args[AvailableArgs[0]].Split('/');
@@ -64,7 +65,11 @@ namespace SteamReviewsCsv
             else
             {
                 appId = int.Parse(args[AvailableArgs[0]]);
-            }
+            } } catch (IndexOutOfRangeException)
+                {
+                    Console.WriteLine("That didn't work! Are you missing the AppID? If not, please report this issue on Github.");
+                    Environment.Exit(1);
+                }
 
             // Get the game name from the Steam API
             HttpClient client = new();

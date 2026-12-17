@@ -18,19 +18,11 @@ namespace SteamReviewsCsv
 
         public async Task<List<Review>> GetReviews(CustomFilters customFilters)
         {
-            if (customFilters.filter == "all") { throw new Exception("Filter cannot be set to \"all\". If you really need to use \"all\", type \"all-doesnt-work\" instead of \"all\""); }
-            if (customFilters.filter == "all-doesnt-work") { customFilters.filter = "all"; }
             string filter = "recent";
             string language = "all";
             string reviewType = "all";
             string purchaseType = "all";
             int numPerPage = 100;
-            int startOffset = 0;
-            string dayRangeParam =
-            string.IsNullOrWhiteSpace(customFilters.dayRange)
-            ? ""
-            : $"&day_range={customFilters.dayRange}";
-
             string cursor = "*";
 
             HttpClient client = new();
@@ -39,18 +31,21 @@ namespace SteamReviewsCsv
 
             while (true)
             {
-                string requestUrl =
-                $"https://store.steampowered.com/appreviews/{AppIdStatic}" +
-                $"?json=1" +
-                $"&filter={(customFilters.filter != null && customFilters.filter != "" ? customFilters.filter : filter)}" +
-                $"&language={(customFilters.language != null && customFilters.language != "" ? customFilters.language : language)}" +
-                $"&review_type={(customFilters.reviewType != null && customFilters.reviewType != "" ? customFilters.reviewType : reviewType)}" +
-                $"&purchase_type={(customFilters.purchaseType != null && customFilters.purchaseType != "" ? customFilters.purchaseType : purchaseType)}" +
-                $"&num_per_page={(customFilters.numPerPage > 0 ? customFilters.numPerPage : numPerPage)}" +
-                $"{dayRangeParam}" +
-                $"&start_offset={(customFilters.startOffset > 0 ? customFilters.startOffset : startOffset)}" +
-                $"&filter_offtopic_activity={(customFilters.filterOfftopicActivity != 1 && customFilters.filterOfftopicActivity != 0 ? 1 : customFilters.filterOfftopicActivity)}" +
-                $"&cursor={cursor}";
+                string selectedFilter = string.IsNullOrWhiteSpace(customFilters.filter) ? filter : customFilters.filter;
+                var input = new Dictionary<string, object>
+                {
+                    ["appid"] = AppIdStatic,
+                    ["filter"] = selectedFilter switch { "all" or "all-doesnt-work" => 0, "recent" => 1, "updated" => 2, "funny" => 3, _ => throw new ArgumentException($"Unknown filter: {selectedFilter}") },
+                    ["languages"] = new[] { string.IsNullOrWhiteSpace(customFilters.language) ? language : customFilters.language },
+                    ["review_type"] = (string.IsNullOrWhiteSpace(customFilters.reviewType) ? reviewType : customFilters.reviewType) switch { "all" => 0, "positive" => 1, "negative" => 2, var value => throw new ArgumentException($"Unknown review type: {value}") },
+                    ["purchase_type"] = (string.IsNullOrWhiteSpace(customFilters.purchaseType) ? purchaseType : customFilters.purchaseType) switch { "steam" => 0, "all" => 1, "non_steam_purchase" => 2, var value => throw new ArgumentException($"Unknown purchase type: {value}") },
+                    ["num_per_page"] = customFilters.numPerPage > 0 ? customFilters.numPerPage : numPerPage,
+                    ["filter_offtopic_activity"] = customFilters.filterOfftopicActivity != 0,
+                    ["cursor"] = cursor
+                };
+                if (!string.IsNullOrWhiteSpace(customFilters.dayRange)) input["day_range"] = int.Parse(customFilters.dayRange);
+                string requestUrl = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/?input_json=" +
+                    Uri.EscapeDataString(JsonSerializer.Serialize(input));
                 // Only prints the request URL if the debugger is attached, to avoid cluttering the console in normal use
                 if (Program.debugMode) { Console.WriteLine($"Requesting: {requestUrl}"); }
                 var response = await client.GetAsync(requestUrl);
@@ -62,7 +57,8 @@ namespace SteamReviewsCsv
 
                 var json = await response.Content.ReadAsStringAsync();
 
-                var steamResponse = JsonSerializer.Deserialize<SteamResponse>(json);
+                var steamResponse = JsonSerializer.Deserialize<SteamResponse>(json)?.Response
+                    ?? throw new Exception("Steam returned a response without review data");
 
                 if (steamResponse?.Reviews == null ||
                 steamResponse.Reviews.Count == 0)
@@ -71,11 +67,11 @@ namespace SteamReviewsCsv
                 }
 
                 allReviews.AddRange(steamResponse.Reviews);
-                if (steamResponse.Reviews.Count < numPerPage)
+                if (steamResponse.Reviews.Count < (customFilters.numPerPage > 0 ? customFilters.numPerPage : numPerPage))
                 {
                     break;
                 }
-                cursor = Uri.EscapeDataString(steamResponse.Cursor);
+                cursor = steamResponse.Cursor ?? throw new Exception("Steam did not return a pagination cursor");
             }
             for (int i = 0; i < allReviews.Count; i++)
             {
